@@ -1,0 +1,24 @@
+flowchart LR
+    Client["Client / Web App"] -->|GET / POST / DELETE| APIGW["API Gateway\n(/expenses)"]
+    Admin["Finance Admin"] -->|Upload CSV\nuploads/*.csv| S3["Amazon S3\nUploads Bucket"]
+
+    APIGW --> ApiFn["Lambda\napi_handler"]
+    S3 -->|ObjectCreated| IngestFn["Lambda\ns3_ingest_handler"]
+
+    ApiFn -->|PENDING item| DDB["Amazon DynamoDB\nExpenseClaimsTable"]
+    ApiFn -->|Enqueue| SQS["Amazon SQS\nProcessing Queue"]
+    IngestFn -->|Enqueue valid rows| SQS
+    ApiFn -.->|Metadata ARN| SM["AWS Secrets Manager\nwebhook-api-key"]
+
+    SQS -->|Batch trigger| WorkerFn["Lambda\nworker_handler"]
+    SQS -->|Max retries = 3| DLQ["Amazon SQS\nDead-Letter Queue"]
+
+    WorkerFn -->|Policy decision| DDB
+    WorkerFn -->|NEEDS_REVIEW alert| SNS["Amazon SNS\nAlerts Topic"]
+
+    EB["Amazon EventBridge\ncron(0 9 * * ? *)"] --> SummaryFn["Lambda\nsummary_handler"]
+    SummaryFn -->|Scan| DDB
+    SummaryFn -->|Daily digest| SNS
+
+    CW["Amazon CloudWatch\nAlarms"] -->|DLQ / Errors| SNS
+    SNS --> Email["Email / Ops Subscribers"]

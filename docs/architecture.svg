@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect width="1120" height="560" fill="#f8fafc" rx="12"/>
+  <text x="560" y="38" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">AWS Serverless Expense Claim Automation Architecture</text>
+  <text x="560" y="60" text-anchor="middle" font-size="13" fill="#64748b">Event-driven REST + S3 CSV ingestion, SQS buffering with DLQ, DynamoDB persistence, scheduled summaries &amp; CloudWatch alerting</text>
+
+  <!-- Row 1: API flow -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="105" width="135" height="68" rx="10" fill="#e2e8f0" stroke="#64748b" stroke-width="1.5"/>
+    <text x="107" y="135" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Client App</text>
+    <text x="107" y="155" text-anchor="middle" font-size="11" fill="#475569">REST Requests</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="225" y="105" width="145" height="68" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+    <text x="297" y="135" text-anchor="middle" font-size="13" font-weight="700" fill="#4c1d95">API Gateway</text>
+    <text x="297" y="155" text-anchor="middle" font-size="11" fill="#5b21b6">/expenses (CRUD)</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="420" y="105" width="150" height="68" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+    <text x="495" y="135" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">Lambda API</text>
+    <text x="495" y="155" text-anchor="middle" font-size="11" fill="#c2410c">api_handler.py</text>
+  </g>
+
+  <!-- Row 2: S3 flow -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="235" width="135" height="68" rx="10" fill="#e2e8f0" stroke="#64748b" stroke-width="1.5"/>
+    <text x="107" y="265" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Finance Admin</text>
+    <text x="107" y="285" text-anchor="middle" font-size="11" fill="#475569">CSV Batch Upload</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="225" y="235" width="145" height="68" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="297" y="265" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Amazon S3</text>
+    <text x="297" y="285" text-anchor="middle" font-size="11" fill="#166534">uploads/*.csv</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="420" y="235" width="150" height="68" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+    <text x="495" y="265" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">Lambda Ingest</text>
+    <text x="495" y="285" text-anchor="middle" font-size="11" fill="#c2410c">s3_ingest_handler.py</text>
+  </g>
+
+  <!-- Center: SQS & Worker -->
+  <g filter="url(#shadow)">
+    <rect x="625" y="170" width="150" height="68" rx="10" fill="#fce7f3" stroke="#db2777" stroke-width="1.5"/>
+    <text x="700" y="200" text-anchor="middle" font-size="13" font-weight="700" fill="#831843">Amazon SQS</text>
+    <text x="700" y="220" text-anchor="middle" font-size="11" fill="#9d174d">Processing Queue</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="625" y="295" width="150" height="62" rx="10" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+    <text x="700" y="323" text-anchor="middle" font-size="13" font-weight="700" fill="#7f1d1d">SQS DLQ</text>
+    <text x="700" y="342" text-anchor="middle" font-size="11" fill="#991b1b">maxReceiveCount = 3</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="825" y="170" width="150" height="68" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+    <text x="900" y="200" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">Lambda Worker</text>
+    <text x="900" y="220" text-anchor="middle" font-size="11" fill="#c2410c">worker_handler.py</text>
+  </g>
+
+  <!-- Storage: DynamoDB -->
+  <g filter="url(#shadow)">
+    <rect x="825" y="385" width="165" height="72" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="907" y="416" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Amazon DynamoDB</text>
+    <text x="907" y="436" text-anchor="middle" font-size="11" fill="#1d4ed8">ExpenseClaimsTable</text>
+  </g>
+
+  <!-- Bottom Row: Secrets, EventBridge, Summary, CloudWatch, SNS -->
+  <g filter="url(#shadow)">
+    <rect x="420" y="385" width="150" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+    <text x="495" y="416" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Secrets Manager</text>
+    <text x="495" y="436" text-anchor="middle" font-size="11" fill="#475569">webhook-api-key</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="40" y="385" width="135" height="72" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+    <text x="107" y="416" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">EventBridge</text>
+    <text x="107" y="436" text-anchor="middle" font-size="11" fill="#92400e">Daily 09:00 UTC</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="225" y="385" width="145" height="72" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+    <text x="297" y="416" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">Lambda Summary</text>
+    <text x="297" y="436" text-anchor="middle" font-size="11" fill="#c2410c">summary_handler.py</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="625" y="468" width="150" height="58" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="1.5"/>
+    <text x="700" y="494" text-anchor="middle" font-size="13" font-weight="700" fill="#164e63">CloudWatch</text>
+    <text x="700" y="512" text-anchor="middle" font-size="11" fill="#155e75">DLQ &amp; Error Alarms</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="995" y="170" width="95" height="190" rx="10" fill="#fae8ff" stroke="#c026d3" stroke-width="1.5"/>
+    <text x="1042" y="255" text-anchor="middle" font-size="13" font-weight="700" fill="#701a75">Amazon</text>
+    <text x="1042" y="273" text-anchor="middle" font-size="13" font-weight="700" fill="#701a75">SNS</text>
+    <text x="1042" y="295" text-anchor="middle" font-size="10.5" fill="#86198f">Alerts &amp;</text>
+    <text x="1042" y="310" text-anchor="middle" font-size="10.5" fill="#86198f">Digest</text>
+  </g>
+
+  <!-- Connections -->
+  <line x1="175" y1="139" x2="225" y2="139" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="370" y1="139" x2="420" y2="139" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 570 139 L 598 139 L 598 192 L 625 192" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <line x1="175" y1="269" x2="225" y2="269" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="370" y1="269" x2="420" y2="269" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 570 269 L 598 269 L 598 216 L 625 216" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <line x1="775" y1="204" x2="825" y2="204" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="700" y1="238" x2="700" y2="295" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+  <line x1="900" y1="238" x2="900" y2="385" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="975" y1="204" x2="995" y2="204" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <path d="M 495 173 L 495 215 L 410 215 L 410 385" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4,4" marker-end="url(#arrow-dashed)"/>
+  <path d="M 535 173 L 535 88 L 930 88 L 930 385" fill="none" stroke="#2563eb" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+  <line x1="175" y1="421" x2="225" y2="421" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 297 457 L 297 500 L 1042 500 L 1042 360" fill="none" stroke="#c026d3" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M 700 357 L 700 468" fill="none" stroke="#0891b2" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrow)"/>
+  <path d="M 775 497 L 1042 497 L 1042 360" fill="none" stroke="#0891b2" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrow)"/>
+
+  <text x="730" y="81" text-anchor="middle" font-size="10.5" fill="#1d4ed8">PENDING write / CRUD read &amp; delete</text>
+</svg>
