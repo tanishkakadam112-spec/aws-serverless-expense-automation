@@ -1,0 +1,6 @@
+claim_id,employee_name,department,category,amount,currency,submitted_date,description
+EXP-1001,Aarav Sharma,Engineering,Software,149.99,USD,2026-12-28,Cloud debugging tool license
+EXP-1002,Meera Patel,Sales,Travel,620.50,USD,2026-12-28,Client visit train fare
+EXP-1003,Rohan Verma,Finance,Equipment,1450.00,USD,2026-12-29,Dual monitor workstation upgrade
+EXP-1004,Sneha Joshi,Operations,Meals,48.75,USD,2026-12-29,Team deployment lunch
+EXP-1005,Karan Nair,Engineering,Training,1299.00,USD,2026-12-30,AWS Solutions Architect certification workshop
