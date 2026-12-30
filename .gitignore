@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.aws-sam/
+.env
+*.zip
+dist/
+build/
+.DS_Store
+Thumbs.db
