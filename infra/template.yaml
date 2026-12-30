@@ -1,0 +1,294 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Original AWS serverless and event-driven expense claim automation pipeline
+  using API Gateway, S3, Lambda, SQS (+ DLQ), DynamoDB, EventBridge, SNS,
+  Secrets Manager, and CloudWatch Alarms.
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Deployment stage identifier.
+
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address to subscribe to SNS expense alerts.
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    CodeUri: ../src/
+    Environment:
+      Variables:
+        ENVIRONMENT: !Ref EnvironmentName
+
+Resources:
+  ExpenseClaimsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${AWS::StackName}-claims'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: claim_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: claim_id
+          KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  ExpenseDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${AWS::StackName}-dlq'
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  ExpenseProcessingQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${AWS::StackName}-processing'
+      VisibilityTimeout: 180
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ExpenseDeadLetterQueue.Arn
+        maxReceiveCount: 3
+
+  ExpenseUploadsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${AWS::StackName}-uploads-${AWS::AccountId}-${AWS::Region}'
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+
+  ExpenseAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${AWS::StackName}-alerts'
+
+  ExpenseAlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+      TopicArn: !Ref ExpenseAlertsTopic
+
+  ExpenseWebhookSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/webhook-api-key'
+      Description: Generated integration secret metadata for downstream expense notifications.
+      GenerateSecretString:
+        SecretStringTemplate: '{"service":"expense-automation"}'
+        GenerateStringKey: api_key
+        PasswordLength: 32
+        ExcludeCharacters: '"@/\'
+
+  ExpenseRestApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub '${AWS::StackName}-api'
+      StageName: !Ref EnvironmentName
+      Cors:
+        AllowMethods: "'GET,POST,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowOrigin: "'*'"
+
+  ExpenseApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-api'
+      Handler: api_handler.lambda_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ExpenseClaimsTable
+          QUEUE_URL: !Ref ExpenseProcessingQueue
+          WEBHOOK_SECRET_ARN: !Ref ExpenseWebhookSecret
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ExpenseClaimsTable
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt ExpenseProcessingQueue.QueueName
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref ExpenseWebhookSecret
+      Events:
+        CreateClaim:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ExpenseRestApi
+            Path: /expenses
+            Method: POST
+        ListClaims:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ExpenseRestApi
+            Path: /expenses
+            Method: GET
+        GetClaim:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ExpenseRestApi
+            Path: /expenses/{claimId}
+            Method: GET
+        DeleteClaim:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ExpenseRestApi
+            Path: /expenses/{claimId}
+            Method: DELETE
+
+  ExpenseS3IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-s3-ingest'
+      Handler: s3_ingest_handler.lambda_handler
+      Environment:
+        Variables:
+          QUEUE_URL: !Ref ExpenseProcessingQueue
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Sub '${AWS::StackName}-uploads-${AWS::AccountId}-${AWS::Region}'
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt ExpenseProcessingQueue.QueueName
+      Events:
+        CsvUpload:
+          Type: S3
+          Properties:
+            Bucket: !Ref ExpenseUploadsBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: uploads/
+                  - Name: suffix
+                    Value: .csv
+
+  ExpenseWorkerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-worker'
+      Handler: worker_handler.lambda_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ExpenseClaimsTable
+          SNS_TOPIC_ARN: !Ref ExpenseAlertsTopic
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ExpenseClaimsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt ExpenseAlertsTopic.TopicName
+      Events:
+        QueueTrigger:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt ExpenseProcessingQueue.Arn
+            BatchSize: 5
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+
+  ExpenseDailySummaryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-daily-summary'
+      Handler: summary_handler.lambda_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ExpenseClaimsTable
+          SNS_TOPIC_ARN: !Ref ExpenseAlertsTopic
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExpenseClaimsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt ExpenseAlertsTopic.TopicName
+      Events:
+        DailySchedule:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 9 * * ? *)
+            Description: Sends daily expense status summary digest via SNS.
+            Enabled: true
+
+  DlqDepthAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-dlq-messages'
+      AlarmDescription: Alert when failed expense claim messages land in the DLQ.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt ExpenseDeadLetterQueue.QueueName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Ref ExpenseAlertsTopic
+
+  WorkerErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-worker-errors'
+      AlarmDescription: Alert when the SQS worker Lambda logs invocation errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ExpenseWorkerFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Ref ExpenseAlertsTopic
+
+Outputs:
+  ApiEndpoint:
+    Description: Base invoke URL for the Expense Automation REST API.
+    Value: !Sub 'https://${ExpenseRestApi}.execute-api.${AWS::Region}.amazonaws.com/${EnvironmentName}'
+  UploadsBucketName:
+    Description: S3 bucket for CSV batch uploads (prefix uploads/).
+    Value: !Ref ExpenseUploadsBucket
+  ClaimsTableName:
+    Description: DynamoDB table storing processed expense claims.
+    Value: !Ref ExpenseClaimsTable
+  ProcessingQueueUrl:
+    Description: Primary SQS queue URL.
+    Value: !Ref ExpenseProcessingQueue
+  DeadLetterQueueUrl:
+    Description: Dead-letter SQS queue URL.
+    Value: !Ref ExpenseDeadLetterQueue
+  AlertsTopicArn:
+    Description: SNS topic ARN for review notifications, daily digests, and alarms.
+    Value: !Ref ExpenseAlertsTopic
+  WebhookSecretArn:
+    Description: Secrets Manager ARN holding generated webhook API key metadata.
+    Value: !Ref ExpenseWebhookSecret
